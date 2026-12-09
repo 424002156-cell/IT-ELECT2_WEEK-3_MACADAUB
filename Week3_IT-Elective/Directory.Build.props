@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+	<RuntimeIdentifiers>win</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+	<Reference Include="System.Configuration" />
+	<PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+  </ItemGroup>
+</Project>

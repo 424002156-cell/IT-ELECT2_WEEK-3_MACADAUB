@@ -16,7 +16,7 @@ namespace Week3_IT_Elective
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Form1());
+            Application.Run(new StudentForm());
         }
     }
 }
