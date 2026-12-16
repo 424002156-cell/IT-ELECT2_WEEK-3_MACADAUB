@@ -1,6 +1,8 @@
-# Build output
+# Build and publish output
 [Bb]in/
 [Oo]bj/
+[pP]ublish/
+*_TemporaryKey.pfx
 
 # Visual Studio
 .vs/
