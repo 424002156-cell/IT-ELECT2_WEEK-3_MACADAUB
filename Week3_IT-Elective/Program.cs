@@ -16,7 +16,13 @@ namespace Week3_IT_Elective
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new StudentForm());
+            using (var login = new LoginForm())
+            {
+                if (login.ShowDialog() != DialogResult.OK)
+                    return;
+
+                Application.Run(new StudentForm(login.SignedInUserName));
+            }
         }
     }
 }

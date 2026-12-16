@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Windows.Forms;
 using Microsoft.Data.SqlClient;
 
@@ -10,6 +12,7 @@ namespace Week3_IT_Elective
     public sealed class StudentForm : Form
     {
         private readonly StudentRepository repository;
+        private readonly string signedInUserName;
         private readonly TextBox txtName;
         private readonly ComboBox cmbCourse;
         private readonly TextBox txtYear;
@@ -18,9 +21,10 @@ namespace Week3_IT_Elective
         private readonly Button btnUpdate;
         private readonly Button btnDelete;
 
-        public StudentForm()
+        public StudentForm(string signedInUserName)
         {
             repository = new StudentRepository();
+            this.signedInUserName = signedInUserName;
             Text = "Student CRUD Manager";
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(800, 560);
@@ -38,7 +42,7 @@ namespace Week3_IT_Elective
             };
             var instructions = new Label
             {
-                Text = "Add, select, update, or delete a student. All records are stored in the test database.",
+                Text = "Signed in as " + signedInUserName + " | Version " + Application.ProductVersion,
                 ForeColor = Color.FromArgb(91, 105, 121),
                 Location = new Point(31, 61),
                 AutoSize = true
@@ -66,6 +70,8 @@ namespace Week3_IT_Elective
             btnDelete = CreateButton("Delete selected", 296, 163, 135);
             var btnRefresh = CreateButton("Refresh", 442, 163, 105);
             var btnClear = CreateButton("Clear", 558, 163, 105);
+            var btnSaveCourse = CreateButton("Save course", 674, 163, 125);
+            var btnExport = CreateButton("Export CSV", 34, 202, 125);
             btnUpdate.Enabled = false;
             btnDelete.Enabled = false;
             btnAdd.Click += AddStudent;
@@ -73,11 +79,13 @@ namespace Week3_IT_Elective
             btnDelete.Click += DeleteStudent;
             btnRefresh.Click += delegate { LoadStudents(); };
             btnClear.Click += delegate { ClearInputs(); };
+            btnSaveCourse.Click += SaveCourseSetting;
+            btnExport.Click += ExportStudents;
 
             gridStudents = new DataGridView
             {
-                Location = new Point(34, 211),
-                Size = new Size(815, 330),
+                Location = new Point(34, 245),
+                Size = new Size(815, 296),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
                 ReadOnly = true,
                 AllowUserToAddRows = false,
@@ -109,10 +117,12 @@ namespace Week3_IT_Elective
             Controls.Add(btnDelete);
             Controls.Add(btnRefresh);
             Controls.Add(btnClear);
+            Controls.Add(btnSaveCourse);
+            Controls.Add(btnExport);
             Controls.Add(gridStudents);
             Controls.Add(lblStatus);
             AcceptButton = btnAdd;
-            Load += delegate { LoadStudents(); txtName.Focus(); };
+            Load += delegate { LoadStudents(); RestoreCourseSetting(); txtName.Focus(); };
         }
 
         private static Label CreateLabel(string text, int x, int y)
@@ -251,6 +261,116 @@ namespace Week3_IT_Elective
                 lblStatus.Text = message;
                 MessageBox.Show(this, message, "Student operation failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        private void SaveCourseSetting(object sender, EventArgs e)
+        {
+            string course = cmbCourse.SelectedItem as string;
+            if (string.IsNullOrEmpty(course))
+            {
+                lblStatus.Text = "Select a course before saving the setting.";
+                return;
+            }
+
+            try
+            {
+                AppDataStore.SaveLastCourse(course);
+                lblStatus.Text = "Last course saved for this Windows user.";
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                ShowFileFailure("save the course setting", ex);
+            }
+            catch (IOException ex)
+            {
+                ShowFileFailure("save the course setting", ex);
+            }
+        }
+
+        private void RestoreCourseSetting()
+        {
+            try
+            {
+                string course = AppDataStore.ReadLastCourse();
+                if (!string.IsNullOrEmpty(course) && cmbCourse.Items.Contains(course))
+                    cmbCourse.SelectedItem = course;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                ShowFileFailure("read the course setting", ex);
+            }
+            catch (IOException ex)
+            {
+                ShowFileFailure("read the course setting", ex);
+            }
+        }
+
+        private void ExportStudents(object sender, EventArgs e)
+        {
+            using (var dialog = new SaveFileDialog { Filter = "CSV files (*.csv)|*.csv", DefaultExt = "csv", AddExtension = true, FileName = "students.csv" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                try
+                {
+                    List<Student> students = repository.GetAll();
+                    using (var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true)))
+                    {
+                        writer.WriteLine("\"Student ID\",\"Full name\",\"Course\",\"Year\"");
+                        foreach (Student student in students)
+                        {
+                            writer.Write(EscapeCsv(student.StudentId.ToString(CultureInfo.InvariantCulture)));
+                            writer.Write(',');
+                            writer.Write(EscapeCsv(student.FullName));
+                            writer.Write(',');
+                            writer.Write(EscapeCsv(student.Course));
+                            writer.Write(',');
+                            writer.WriteLine(EscapeCsv(student.YearLevel.ToString(CultureInfo.InvariantCulture)));
+                        }
+                    }
+                    lblStatus.Text = "Student report exported.";
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    ShowFileFailure("save the CSV report", ex);
+                }
+                catch (IOException ex)
+                {
+                    ShowFileFailure("save the CSV report", ex);
+                }
+                catch (SqlException)
+                {
+                    string message = "The student report could not be loaded from the database. Refresh and try again.";
+                    lblStatus.Text = message;
+                    MessageBox.Show(this, message, "Report failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
+        private static string EscapeCsv(string value)
+        {
+            return "\"" + (value ?? string.Empty).Replace("\"", "\"\"") + "\"";
+        }
+
+        private void ShowFileFailure(string operation, Exception exception)
+        {
+            string message = "Unable to " + operation + ". Check that your user folder is available and try again.";
+            try
+            {
+                AppDataStore.AppendLog("ERROR", "Failed to " + operation + " for user: " + signedInUserName + " (" + exception.GetType().Name + ").");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                message += " The failure could not be written to the application log.";
+            }
+            catch (IOException)
+            {
+                message += " The failure could not be written to the application log.";
+            }
+
+            lblStatus.Text = message;
+            MessageBox.Show(this, message, "File operation failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private Student SelectedStudent()

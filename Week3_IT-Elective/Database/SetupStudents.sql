@@ -26,3 +26,14 @@ BEGIN
 	VALUES (N'Synthetic Test Student', N'IT', 1);
 END;
 GO
+
+IF OBJECT_ID(N'dbo.Users', N'U') IS NULL
+BEGIN
+	CREATE TABLE dbo.Users
+	(
+		Username NVARCHAR(100) NOT NULL CONSTRAINT PK_Users PRIMARY KEY,
+		Salt VARBINARY(16) NOT NULL,
+		Hash VARBINARY(32) NOT NULL
+	);
+END;
+GO
